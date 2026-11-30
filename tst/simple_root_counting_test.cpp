@@ -99,4 +99,26 @@ int main(int argc, char* argv[]){
 	test4(argv[0]);
 	test5(argv[0]);
   test6(argv[0]);
+
+  using Counts = std::vector<std::vector<boost::multiprecision::int128_t>>;
+  Counts exact, lower;
+  count_roots("1 0 0 2 0 0 0 0 2 3 2 0 0 0 2", exact, lower);
+  // Two independent resolved loops have (3-1)^2 assignments. With both
+  // loops nodal, h0 is only a lower bound.
+  assert(exact == Counts({{4, 4, 0}}));
+  assert(lower == Counts({{0, 0, 1}}));
+
+  exact.clear();
+  lower.clear();
+  // The negative rational leaf forces the section on its elliptic neighbor
+  // to vanish. Only the other, isolated elliptic component is ambiguous.
+  count_roots("3 1 1 -2 1 1 0 2 0 1 1 2 2 2 1 0 0 1 1", exact, lower);
+  assert(exact == Counts({{12}}));
+  assert(lower == Counts({{4}}));
+
+  exact.clear();
+  lower.clear();
+  count_roots("1 0 1 0 1 100000001 1 0 0 0 0", exact, lower);
+  assert(exact == Counts({{10000000200000000LL}}));
+  assert(lower == Counts({{1}}));
 }

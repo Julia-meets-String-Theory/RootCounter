@@ -836,6 +836,11 @@ int main(int argc, char* argv[]){
   test31();
   test32();
   test33();
+  bool bound;
+  for (const auto &degrees : std::vector<std::vector<int>>{{-1,3}, {3,-1}}){
+    assert(h0_on_nodal_curve(degrees, {{0,0},{0,1},{1,1}}, {0,0}, bound) == 2);
+    assert(!bound);
+  }
   test34();
   test35();
   test36();
