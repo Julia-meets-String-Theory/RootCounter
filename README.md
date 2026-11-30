@@ -44,4 +44,4 @@ Originally, this code was available in the [ToricVarieties_project](https://gith
 
 (Runtimes are taken from https://github.com/Julia-meets-String-Theory/RootCounter/pull/28.)
 
-For polytopes 1340, 1384 and 1879, CI checks the reference count at $h^0=6$ with all nodes resolved. To run the full reference calculation locally, build the test with e.g. `make poly1340_test` and run `tst/poly1340 --full`.
+For polytopes 1340, 1384 and 1879, CI checks the reference count at $h^0=6$ with all nodes resolved. Each test retains its full reference matrices and accepts `--full` for the longer calculation.

@@ -9,6 +9,12 @@ If a calculation disagrees with a historical count, fix the software. Never
 regenerate, replace, delete, or bypass a historical expectation to make a test
 pass. New regression cases may supplement the historical tests.
 
+# Local testing and GitHub CI
+
+Run only checks expected to finish within a few minutes locally. Delegate
+longer tests and computations to GitHub Actions. If a local check turns out
+to be slow, stop it and use CI for the remaining work.
+
 # Commit attribution
 
 For commits prepared with Codex assistance, include this Git trailer in the commit message:
