@@ -32,10 +32,6 @@
 #include "../src/Counter/rootCounter-v3.cpp"
 #include "../src/Counter/iterator.cpp"
 
-// Optimizations for speedup
-#pragma GCC optimize("Ofast")
-#pragma GCC target("avx,avx2,fma")
-
 // This method checks the results for the QSM root counting
 int conduct_test(const std::string & input,
                  const std::string & path,

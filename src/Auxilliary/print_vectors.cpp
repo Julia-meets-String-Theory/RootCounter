@@ -34,22 +34,15 @@ void print_vector_of_vector(const std::string &message, const std::vector<std::v
 }
 
 // (3) Print vectors to a file
-void print_vector_to_file(std::ofstream &file, const std::string &message, const std::vector<int> &values)
+template <typename T>
+void print_vector_to_file(std::ofstream &file, const std::string &message, const std::vector<T> &values)
 {
     file << message << "[";
-    for (int i = 0; i < values.size() - 1; i++){
-        file << std::to_string(values[i]) << ", ";
+    for (size_t i = 0; i < values.size(); ++i){
+        if (i != 0){file << ", ";}
+        file << values[i];
     }
-    file << std::to_string(values.back()) << "]\n";
-}
-
-void print_vector_to_file(std::ofstream &file, const std::string &message, const std::vector<boost::multiprecision::int128_t> &values)
-{
-    file << message << "[";
-    for (int i = 0; i < values.size() - 1; i++){
-        file << values[i] << ", ";
-    }
-    file << values.back() << "]\n";
+    file << "]\n";
 }
 
 void print_vector_of_vector_to_file(std::ofstream &file, const std::string &message, const std::vector<std::vector<int>> &values)
@@ -64,6 +57,7 @@ void print_vector_of_vector_to_file(std::ofstream &file, const std::string &mess
 {
     file << message << "\n";
     for (int i = 0; i < values.size(); i++){
+        if (i != 0){file << ",";}
         print_vector_to_file(file, "", values[i]);
     }
 }
