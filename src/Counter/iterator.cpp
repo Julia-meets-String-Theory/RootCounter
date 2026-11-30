@@ -1,190 +1,83 @@
-// (1) Compute number of root bundles
-// (1) Compute number of root bundles
-// (1) Compute number of root bundles
-
-void compute_root_bundles(const std::vector<std::vector<int>> & edges,
-                                            const std::vector<int> & degrees,
-                                            const std::vector<int> & genera,
-                                            const int & root,
-                                            const int & h0_value,
-                                            const std::vector<int> & positions_no_blowup,
-                                            std::vector<boost::multiprecision::int128_t> & sums,
-                                            std::vector<std::vector<std::vector<int>>> & unsorted_setups)
+void compute_root_bundles(const std::vector<std::vector<int>> &edges,
+                          const std::vector<int> &degrees, const std::vector<int> &genera,
+                          int root, int h0_min, int h0_max, const std::vector<char> &nodal,
+                          std::vector<SectionCount> &counts,
+                          std::vector<std::vector<std::vector<int>>> &unsorted_setups)
 {
-    
-    // Identify nodal_edges and resolved_edges
-    std::vector<std::vector<int>> nodal_edges;
-    std::vector<std::vector<int>> resolved_edges = edges;
-    for (int k = 0; k < positions_no_blowup.size(); k++){
-        nodal_edges.push_back(resolved_edges[positions_no_blowup[k]]);
-        resolved_edges.erase(resolved_edges.begin()+positions_no_blowup[k]);
-    }
-    
-    // Each resolved self-loop contributes total weight r at its vertex.
-    // Its two branches admit r-1 complementary weight assignments.
+    std::vector<std::vector<int>> nodal_edges, resolved_edges;
     std::vector<long long> adjusted_degrees(degrees.begin(), degrees.end());
     boost::multiprecision::int128_t loop_multiplicity = 1;
-    for (const auto &edge : resolved_edges){
-        if (edge[0] == edge[1]){
+    std::vector<int> valence(degrees.size());
+    for (size_t i = 0; i < edges.size(); ++i){
+        const auto &edge = edges[i];
+        if (nodal[i]){
+            nodal_edges.push_back(edge);
+        } else if (edge[0] == edge[1]){
             adjusted_degrees[edge[0]] -= root;
             loop_multiplicity *= root - 1;
+        } else {
+            resolved_edges.push_back(edge);
+            ++valence[edge[0]];
+            ++valence[edge[1]];
         }
     }
-    resolved_edges.erase(std::remove_if(resolved_edges.begin(), resolved_edges.end(),
-        [](const auto &edge){ return edge[0] == edge[1]; }), resolved_edges.end());
-
-    // Compute information about the graph formed from the resolved edges, i.e. the one at which we place weights
-    std::vector<int> edge_numbers(degrees.size(),0);
-    std::vector<std::vector<std::vector<int>>> graph_stratification;
-    additional_graph_information(resolved_edges, edge_numbers, graph_stratification);
-    
-    // Compute number of roots
-    std::vector<boost::multiprecision::int128_t> results = root_counter(adjusted_degrees, genera, resolved_edges, nodal_edges, root, graph_stratification, edge_numbers, h0_value, unsorted_setups);
-    
-    // Update results
-    UpdateCountThreadSafe(sums, results[0] * loop_multiplicity, results[1] * loop_multiplicity);
-    
+    // Preserve the ordering used by the detailed unsorted-setup report.
+    std::reverse(nodal_edges.begin(), nodal_edges.end());
+    count_fluxes(adjusted_degrees, genera, nodal_edges, root, valence, resolved_edges,
+                 h0_min, h0_max, loop_multiplicity, counts, unsorted_setups);
 }
 
-
-
-// (2) Iterate over combinations to compute root bundles
-// (2) Iterate over combinations to compute root bundles
-// (2) Iterate over combinations to compute root bundles
-
-void runner(const std::vector<std::vector<int>> edges,
-                    const std::vector<int> degrees,
-                    const std::vector<int> genera,
-                    const int root,
-                    const int h0_value,
-                    const std::vector<std::vector<int>> combinations,
-                    std::vector<boost::multiprecision::int128_t> & sums,
-                    std::vector<std::vector<std::vector<int>>> & unsorted_setups)
+// Process each partial blowup once for the whole requested h0 interval.
+// The cursor streams node subsets; only the workers' current masks are stored.
+std::vector<SectionCount> count_node_subsets(const std::vector<std::vector<int>> &edges,
+                    const std::vector<int> &degrees, const std::vector<int> &genera,
+                    int root, int h0_min, int h0_max, int nodes, int threads,
+                    std::vector<std::vector<std::vector<int>>> &unsorted_setups)
 {
-    
-    for (int i = 0; i < combinations.size(); i++){
-        compute_root_bundles(edges, degrees, genera, root, h0_value, combinations[i], sums, unsorted_setups);
+    std::vector<char> next(edges.size());
+    std::fill_n(next.begin(), nodes, 1);
+    const size_t rows = static_cast<size_t>(h0_max - h0_min) + 1;
+    std::vector<SectionCount> counts(rows);
+    if (nodes == 0 || nodes == edges.size()){
+        compute_root_bundles(edges, degrees, genera, root, h0_min, h0_max, next, counts, unsorted_setups);
+        return counts;
     }
-    
-}
 
-
-
-// (3) Iterate over partial blowups
-// (3) Iterate over partial blowups
-// (3) Iterate over partial blowups
-
-void iterator(const std::vector<std::vector<int>> & edges,
-                     const std::vector<int> & degrees,
-                     const std::vector<int> & genera,
-                     const int & root,
-                     const int & h0_value,
-                     const int & numNodesMin,
-                     const int & numNodesMax,
-                     const int & total_number_threads,
-                     std::vector<boost::multiprecision::int128_t> & results_exact,
-                     std::vector<boost::multiprecision::int128_t> & results_lower_bound,
-                     std::vector<std::vector<std::vector<int>>> & unsorted_setups)
-{
-    
-    // declare variable to capture results
-    std::vector<boost::multiprecision::int128_t> sums;
-
-    // snapshot stack
-    struct SnapShotStruct{
-        std::vector<int> combination;
+    bool available = true;
+    std::mutex cursor_mutex;
+    auto run = [&](std::vector<SectionCount> &local){
+        std::vector<char> nodal;
+        for (;;){
+            {
+                std::lock_guard<std::mutex> lock(cursor_mutex);
+                if (!available){return;}
+                nodal = next;
+                available = std::prev_permutation(next.begin(), next.end());
+            }
+            compute_root_bundles(edges, degrees, genera, root, h0_min, h0_max, nodal, local, unsorted_setups);
+        }
     };
-    
-    // Iterate over combination of all partial blowups via stack
-    for (int i = numNodesMin; i <= numNodesMax; i++){
-        
-        // initialize vector to capture all combinations
-        std::vector<std::vector<int>> combinations;
-        
-        // set values to zero
-        sums = {boost::multiprecision::int128_t(0),boost::multiprecision::int128_t(0)};
-        
-        // Initialize stack
-        std::stack<SnapShotStruct> snapshotStack;
-        SnapShotStruct currentSnapshot;
-        currentSnapshot.combination = {};
-        snapshotStack.push(currentSnapshot);
-        
-        // Run...
-        while(!snapshotStack.empty())
-        {
-            
-            // pick the top snapshot and delete it from the stack
-            currentSnapshot= snapshotStack.top();
-            snapshotStack.pop();
-            
-            // more values to be set
-            if (currentSnapshot.combination.size() < i){
-                
-                if (currentSnapshot.combination.empty()){
-                    for (int j = edges.size() - 1; j >= 0; j--){
-                        SnapShotStruct newSnapshot;
-                        newSnapshot.combination = {j};
-                        snapshotStack.push(newSnapshot);
-                    }
-                }
-                else{
-                    int current_max = currentSnapshot.combination[currentSnapshot.combination.size() - 1];
-                    if (currentSnapshot.combination.back() > 0){
-                        for (int j = currentSnapshot.combination.back() - 1; j >=0; j--){
-                            std::vector<int> new_combination = currentSnapshot.combination;
-                            new_combination.push_back(j);
-                            SnapShotStruct newSnapshot;
-                            newSnapshot.combination = new_combination;
-                            snapshotStack.push(newSnapshot);
-                        }
-                    }
-                }
-                
-            }
-            
-            // no more values to be set -> compute roots
-            if (currentSnapshot.combination.size() == i){
-                combinations.push_back(currentSnapshot.combination);
-            }
-            
-        }
-        
-        // distribute combinations onto threads
-        boost::thread_group threadList;
-        int package_size = 1;
-        int nr_threads = combinations.size();
-        if (combinations.size() >= total_number_threads){
-            package_size = (int) combinations.size()/total_number_threads;
-            nr_threads = total_number_threads;
-        }
-        for (int i = 0; i < nr_threads; i++){
-            if (i < nr_threads - 1){
-                std::vector<std::vector<int>> partial_combinations(combinations.begin() + i * package_size, combinations.begin() + (i+1) * package_size);
-                boost::thread *t = new boost::thread(runner, edges, degrees, genera, root, h0_value, partial_combinations, boost::ref(sums), boost::ref(unsorted_setups));
-                threadList.add_thread(t);
-            }
-            else{
-                std::vector<std::vector<int>> partial_combinations(combinations.begin() + i * package_size, combinations.end());
-                boost::thread *t = new boost::thread(runner, edges, degrees, genera, root, h0_value, partial_combinations, boost::ref(sums), boost::ref(unsorted_setups));
-                threadList.add_thread(t);
-            }
-        }
-        threadList.join_all();
-        
-        // remember result from leaving i-nodes
-        results_exact.push_back(sums[0]);
-        results_lower_bound.push_back(sums[1]);
-        
+    // Cap the pool at the number of available combinations.
+    size_t workers = 1;
+    for (int i = 1; i <= std::min<size_t>(nodes, edges.size() - nodes) && workers < threads; ++i){
+        workers = std::min<size_t>(threads, workers * (edges.size() - i + 1) / i);
     }
-
+    std::vector<std::vector<SectionCount>> partial(workers - 1, std::vector<SectionCount>(rows));
+    boost::thread_group pool;
+    for (auto &local : partial){
+        pool.create_thread([&run, &local]{run(local);});
+    }
+    run(counts);
+    pool.join_all();
+    for (const auto &local : partial){
+        for (size_t row = 0; row < rows; ++row){
+            counts[row].exact += local[row].exact;
+            counts[row].lower += local[row].lower;
+        }
+    }
+    return counts;
 }
 
-
-
-// (4) Root counter main method
-// (4) Root counter main method
-// (4) Root counter main method
 void count_roots(const std::string input,
                  const std::string & full_path,
                  const bool & details,
@@ -205,22 +98,22 @@ void count_roots(const std::string input,
     // (3) Count root bundles
     std::chrono::steady_clock::time_point before = std::chrono::steady_clock::now();
     const auto lower_bound = std::accumulate(degrees.begin(), degrees.end(), 0LL) / root - genus + 1;
-    for (int h0_value = h0Min; h0_value <= h0Max; h0_value++){
-
-        // Are we below the lower bound? -> Answer is trivial
-        if (h0_value < lower_bound){
-            std::vector<boost::multiprecision::int128_t> result(numNodesMax - numNodesMin + 1,0);
-            n_exact.push_back(result);
-            n_lower_bound.push_back(result);
-            continue;
+    const size_t rows = static_cast<size_t>(h0Max - h0Min) + 1;
+    const size_t cols = static_cast<size_t>(numNodesMax - numNodesMin) + 1;
+    const size_t exact_offset = n_exact.size(), lower_offset = n_lower_bound.size();
+    n_exact.insert(n_exact.end(), rows, std::vector<boost::multiprecision::int128_t>(cols));
+    n_lower_bound.insert(n_lower_bound.end(), rows, std::vector<boost::multiprecision::int128_t>(cols));
+    if (lower_bound <= h0Max){
+        const int first_h0 = std::max<long long>(h0Min, lower_bound);
+        for (int nodes = numNodesMin; nodes <= numNodesMax; ++nodes){
+            const auto counts = count_node_subsets(edges, degrees, genera, root, first_h0, h0Max,
+                                                   nodes, number_threads, unsorted_setups);
+            for (size_t i = 0; i < counts.size(); ++i){
+                const size_t row = i + (first_h0 - h0Min);
+                n_exact[exact_offset + row][nodes - numNodesMin] = counts[i].exact;
+                n_lower_bound[lower_offset + row][nodes - numNodesMin] = counts[i].lower;
+            }
         }
-
-        // Compute number of root bundles
-        std::vector<boost::multiprecision::int128_t> results_exact, results_lower_bound;
-        iterator(edges, degrees, genera, root, h0_value, numNodesMin, numNodesMax, number_threads, results_exact, results_lower_bound, unsorted_setups);
-        n_exact.push_back(results_exact);
-        n_lower_bound.push_back(results_lower_bound);
-
     }
     std::chrono::steady_clock::time_point after = std::chrono::steady_clock::now();
 
