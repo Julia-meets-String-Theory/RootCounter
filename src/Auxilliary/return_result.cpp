@@ -1,3 +1,5 @@
+#include <filesystem>
+
 void return_result(const std::string & full_path,
                             const std::vector<std::vector<boost::multiprecision::int128_t>> & n_exact,
                             const std::vector<std::vector<boost::multiprecision::int128_t>> & n_lower_bound,
@@ -13,18 +15,22 @@ void return_result(const std::string & full_path,
                             const std::vector<std::vector<std::vector<int>>> & unsorted)
 {
     
-    // (1) Find absolute path
-    std::string dir_path = full_path.substr(0, full_path.find_last_of("."));
+    // Write reports beside the invoked executable. A bare name uses the current directory.
+    const auto dir_path = std::filesystem::path(full_path).parent_path();
     
     // (2) Save the computed numbers of to a result file.
-    std::ofstream file1(dir_path + "/result.txt", std::ios::trunc);
+    std::ofstream file1;
+    file1.exceptions(std::ios::failbit | std::ios::badbit);
+    file1.open(dir_path / "result.txt");
     print_vector_of_vector_to_file(file1, "[[", n_exact);
     print_vector_of_vector_to_file(file1, "],\n[", n_lower_bound);
     file1 << "]];";
     file1.close();
     
     // (3) Save the unsorted setups to another file and print them to the console.
-    std::ofstream file2(dir_path + "/unsorted_setups.txt", std::ios::trunc);
+    std::ofstream file2;
+    file2.exceptions(std::ios::failbit | std::ios::badbit);
+    file2.open(dir_path / "unsorted_setups.txt");
     for (int i = 0; i < unsorted.size(); i++){
         // extract edges
         std::vector<std::vector<int>> nodal_edges_of_setup(unsorted[i].begin()+3, unsorted[i].end());
@@ -48,8 +54,9 @@ void return_result(const std::string & full_path,
     file2.close();
     
     // (4) By theory, we expect a certain number of root bundles. Compute that number and the number of root bundles we actually found.
-    boost::multiprecision::int128_t geo_mult = (boost::multiprecision::int128_t) (pow(root, b1));
-    boost::multiprecision::int128_t total_number_roots = ((boost::multiprecision::int128_t) (pow(root, 2 * genus))/geo_mult);
+    const boost::multiprecision::cpp_int geo_mult = pow(boost::multiprecision::cpp_int(root), b1);
+    const boost::multiprecision::cpp_int expected = pow(boost::multiprecision::cpp_int(root), 2u * genus);
+    const boost::multiprecision::cpp_int total_number_roots = expected / geo_mult;
     boost::multiprecision::int128_t total_roots_found = sum(n_exact) + sum(n_lower_bound);
     
     // (5) Print the numbers we found.
@@ -78,7 +85,6 @@ void return_result(const std::string & full_path,
         std::cout << "\n";
     }
     std::cout << "Total:\t";
-    LongFloat percentage_counter;
     for (int i = 0; i <= h0Max - h0Min; i++){
         std::cout << std::setprecision(3) << LongFloat(100) * LongFloat(sum(n_exact[i])) / LongFloat(total_number_roots) << "\t";
         std::cout << std::setprecision(3) << LongFloat(100) * LongFloat(sum(n_lower_bound[i])) / LongFloat(total_number_roots) << "\t";
@@ -89,9 +95,9 @@ void return_result(const std::string & full_path,
     std::cout << "\n##########################################\n";
     std::cout << "Results:\n";
     std::cout << "-----------------------\n";
-    std::cout << "Number of roots found: " << (boost::multiprecision::int128_t) (geo_mult * total_roots_found) << "\n";
-    std::cout << "Number of roots expected: " << (boost::multiprecision::int128_t) (pow(root, 2 * genus)) << "\n";
-    std::cout << "Difference: " << (boost::multiprecision::int128_t) (pow(root, 2 * genus)) - (boost::multiprecision::int128_t) (geo_mult * total_roots_found) << "\n";
+    std::cout << "Number of roots found: " << (geo_mult * total_roots_found) << "\n";
+    std::cout << "Number of roots expected: " << expected << "\n";
+    std::cout << "Difference: " << expected - (geo_mult * total_roots_found) << "\n";
     std::cout << "Time for run: " << std::chrono::duration_cast<std::chrono::seconds>(after - before).count() << "[s]\n";
     std::cout << "##########################################\n\n";
     

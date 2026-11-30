@@ -35,19 +35,20 @@
 #include "Counter/rootCounter-v3.cpp"
 #include "Counter/iterator.cpp"
 
-// Optimizations for speedup
-#pragma GCC optimize("Ofast")
-#pragma GCC target("avx,avx2,fma")
-
 // The main routine
 int main(int argc, char* argv[]) {
-    if (argc == 2) {
+    if (argc != 2){
+        std::cerr << "Usage: RootCounter '<curve description>'\n";
+        return 1;
+    }
+    try {
         std::vector<std::vector<boost::multiprecision::int128_t>> n_exact, n_lower_bound;
         std::vector<std::vector<std::vector<int>>> unsorted_setups;
         count_roots(argv[1], argv[0], true, n_exact, n_lower_bound, unsorted_setups);
     }
-    else{
-        std::cout << "Error - number of arguments must be exactly 1 and not " << argc << "\n";
+    catch (const std::exception &error){
+        std::cerr << "RootCounter: " << error.what() << "\n";
+        return 1;
     }
     return 0;
 }

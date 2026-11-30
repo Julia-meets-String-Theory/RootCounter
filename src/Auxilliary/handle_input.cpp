@@ -11,40 +11,50 @@ void parse_input(const std::string & input_string,
                             int & numNodesMax)
 {
     
-    // (1) Parse input string into integers
-    std::stringstream iss(input_string);
-    std::vector<int> input;
-    int number;
-    while (iss >> number){
-        input.push_back(number);
+    std::istringstream input(input_string);
+    auto read_integer = [&input]() {
+        int value;
+        if (!(input >> value)){
+            throw std::invalid_argument("Expected an integer in the curve description");
+        }
+        return value;
+    };
+
+    const int vertices = read_integer();
+    if (vertices <= 0){
+        throw std::invalid_argument("Expected at least one vertex");
     }
-    
-    // (2) Read-off vertices, degrees and genera
-    int number_vertices = input[0];
-    for (int i = 1; i <= number_vertices; i++){
-        degrees.push_back(input[i]);
-        genera.push_back(input[i + number_vertices]);
+    for (int i = 0; i < vertices; ++i){
+        degrees.push_back(read_integer());
     }
-    
-    // (3) Read-off the edges
-    int numberEdges = input[2 * number_vertices + 1];
-    for (int i = 0; i < numberEdges; i ++){
-        std::vector<int> helper (2);
-        int index = 2 + 2 * number_vertices + 2 * i;
-        helper[0] = input[index];
-        helper[1] = input[index + 1];
-        edges.push_back(helper);
+    for (int i = 0; i < vertices; ++i){
+        genera.push_back(read_integer());
     }
-    
-    // (4) Read-off integer data
-    genus = input[2 * number_vertices + 2 + 2 * numberEdges];
-    root = input[2 * number_vertices + 2 + 2 * numberEdges + 1];
-    number_threads = input[2 * number_vertices + 2 + 2 * numberEdges + 2];
-    h0Min = input[2 * number_vertices + 2 + 2 * numberEdges + 3];
-    h0Max = input[2 * number_vertices + 2 + 2 * numberEdges + 4];
-    numNodesMin = input[2 * number_vertices + 2 + 2 * numberEdges + 5];
-    numNodesMax = input[2 * number_vertices + 2 + 2 * numberEdges + 6];
-    
+    const int edge_count = read_integer();
+    if (edge_count < 0){
+        throw std::invalid_argument("Expected a nonnegative edge count");
+    }
+    for (int i = 0; i < edge_count; ++i){
+        const int from = read_integer();
+        const int to = read_integer();
+        if (from < 0 || from >= vertices || to < 0 || to >= vertices){
+            throw std::invalid_argument("Edge endpoint outside the vertex range");
+        }
+        edges.push_back({from, to});
+    }
+
+    genus = read_integer();
+    root = read_integer();
+    number_threads = read_integer();
+    h0Min = read_integer();
+    h0Max = read_integer();
+    numNodesMin = read_integer();
+    numNodesMax = read_integer();
+    input >> std::ws;
+    if (!input.eof()){
+        throw std::invalid_argument("Unexpected data after the node range");
+    }
+
 }
 
 
@@ -59,17 +69,22 @@ void consistency_check(const int & genus,
                                       const int & numNodesMax,
                                       const int & number_threads)
 {
-    assert(*std::min_element(genera.begin(), genera.end()) >= 0 && "Genera must not be negative");
-    assert(*std::max_element(genera.begin(), genera.end()) <= 1 && "We currently do not support genera larger than 1");
-    assert(genus >= 0 && "Genus must not be negative");
-    assert(root >= 2 && "Root must be at least 2");
-    assert(h0Min <= h0Max && "h0Min must not be larger than h0Max");
-    assert(h0Min >= 0 && "h0Min must not be negative");
-    assert(h0Max >= 0 && "h0Max must not be negative");
-    assert(numNodesMin >= 0 && "numNodesMin must not be negative");
-    assert(numNodesMax <= edges.size() && "numNodesMax must not be larger than the number of edges");
-    assert(numNodesMin <= numNodesMax && "numNodesMin must not be larger than numNodesMax");
-    assert(number_threads >= 1 && "Number of threads must not be smaller than 1");
-    assert(number_threads <= 100 && "Received number of threads larger than 100 - probably this is not good");
-    assert(std::accumulate(degrees.begin(),degrees.end(),0) % root == 0 && "Total degree is not divisible by root");
+    if (std::any_of(genera.begin(), genera.end(), [](int g){ return g < 0 || g > 1; })){
+        throw std::invalid_argument("Component genera must be zero or one");
+    }
+    if (genus < 0 || root < 2){
+        throw std::invalid_argument("Expected nonnegative genus and root order of at least two");
+    }
+    if (h0Min < 0 || h0Max < h0Min){
+        throw std::invalid_argument("Invalid h0 range");
+    }
+    if (numNodesMin < 0 || numNodesMax < numNodesMin || static_cast<size_t>(numNodesMax) > edges.size()){
+        throw std::invalid_argument("Invalid node range");
+    }
+    if (number_threads < 1 || number_threads > 100){
+        throw std::invalid_argument("Thread count must be between 1 and 100");
+    }
+    if (std::accumulate(degrees.begin(), degrees.end(), 0LL) % root != 0){
+        throw std::invalid_argument("Total degree is not divisible by the root order");
+    }
 }
