@@ -11,16 +11,16 @@ P2 := ${DIR}/boost/library/include
 
 all: install
 
-install: uninstall
+install:
 	g++ -std=c++17 src/root_counter.cpp -lboost_thread -lpthread -o RootCounter
 
-install-boost: uninstall-boost
-	mkdir boost
-	(cd boost && wget -O boost_1_81_0.tar.gz https://sourceforge.net/projects/boost/files/boost/1.81.0/boost_1_81_0.tar.gz/download; tar xzvf boost_1_81_0.tar.gz; rm boost_1_81_0.tar.gz)
+install-boost:
+	mkdir -p boost
+	(cd boost && wget -O boost_1_81_0.tar.gz https://sourceforge.net/projects/boost/files/boost/1.81.0/boost_1_81_0.tar.gz/download && tar xzf boost_1_81_0.tar.gz && rm boost_1_81_0.tar.gz)
 	(cd boost && mkdir -p library)
 	(cd boost/boost_1_81_0 && ./bootstrap.sh --prefix=$$(realpath ../library) && ./b2 --prefix=$$(realpath ../library) --threading=multi install)
 
-install_lb: uninstall
+install_lb:
 	g++ -std=c++17 src/root_counter.cpp -Wl,-rpath=${P1} -I${P2} -L${P1} -lboost_thread -lpthread -o RootCounter
 
 

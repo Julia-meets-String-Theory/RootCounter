@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   keepalive:
@@ -24,5 +23,5 @@ jobs:
 
           git checkout -B "$BRANCH"
           git add whitespace.txt
-          git commit -m "chore: keepalive [skip ci]" || exit 0
+          git commit -m "chore: keepalive [skip ci]"
           git push -u origin "$BRANCH" --force
