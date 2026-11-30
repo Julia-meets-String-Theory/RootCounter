@@ -1,3 +1,9 @@
+int h0_on_smooth_component(int degree, int genus, bool &lower_bound)
+{
+    if (degree == 0 && genus == 1){lower_bound = true;}
+    return degree < 0 ? 0 : degree + (1 - genus);
+}
+
 // This method computes the exact number of global section on a CONNECTED nodal curve.
 // Should this not be possible (e.g. because of high genus components), then a lower bound is computed instead.
 int h0_on_standardized_connected_nodal_curve(const std::vector<int>& degrees,
@@ -8,10 +14,7 @@ int h0_on_standardized_connected_nodal_curve(const std::vector<int>& degrees,
     
     // (1) No edge, so must be a single component that is not self-connected.
     if (edges.size() == 0){
-        if (degrees[0] == 0 && genera[0] == 1){
-            lower_bound = true;
-        }
-        return std::max(degrees[0] - genera[0] + 1, 0);
+        return h0_on_smooth_component(degrees[0], genera[0], lower_bound);
     }
     
     // (2) Only rational components and at least one edge
@@ -76,6 +79,13 @@ int h0_on_nodal_curve(const std::vector<int>& degrees,
     
     // (1) Assumption: We can compute everything exactly
     lower_bound = false;
+    if (edges.empty()){
+        int h0 = 0;
+        for (size_t i = 0; i < degrees.size(); ++i){
+            h0 += h0_on_smooth_component(degrees[i], genera[i], lower_bound);
+        }
+        return h0;
+    }
     
     // (2) Find the connected components
     std::vector<std::vector<std::vector<int>>> edges_of_cc;

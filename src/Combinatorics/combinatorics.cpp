@@ -83,67 +83,37 @@ void comp_partitions(
 // Task: Compute the number of partitions of an integer f into n integers w1, ... ,wn with values 1 <= w1, ..., wn < r.
 // Careful: THE ORDER DOES MATTER! I.e. 3 = 0 + 1 + 2 is not considered the same as 3 = 2 + 1 + 0!
 
-boost::multiprecision::int128_t partition_helper(const int & f, const int & n, const int & r, std::vector<std::vector<boost::multiprecision::int128_t>> & memory)
+boost::multiprecision::cpp_int binomial_coefficient(long long n, long long k)
 {
-    
-    // initialize the counter
-    boost::multiprecision::int128_t count = (boost::multiprecision::int128_t) 0;
-    
-    // Valid value for f and n?
-    if ((f < 1) || (n < 1)){
-        return 0;
+    k = std::min(k, n - k);
+    boost::multiprecision::cpp_int result = 1;
+    for (long long i = 1; i <= k; ++i){
+        result *= n - k + i;
+        result /= i;
     }
-    
-    // Only one value to set? Check if we have a partition
-    if(n == 1){
-        if ((1<= f)&&(f<r)){
-            return (boost::multiprecision::int128_t) 1;
-        }
-        else{
-            return (boost::multiprecision::int128_t) 0;
-        }
-    }
-    
-    // Pick values and make recursive call
-    for (int i = 1; i < r; i++){
-        if (1 <= f-i){
-            auto &subcount = memory[f-i-1][n-2];
-            if (subcount == -1){
-                subcount = partition_helper(f - i, n-1, r, memory);
-            }
-            count += subcount;
-        }
-    }
-    
-    // return final result
-    return count;    
+    return result;
 }
 
-boost::multiprecision::int128_t number_partitions(
-        const int & f,
-        const int & n,
-        const int & r)
+boost::multiprecision::int128_t number_partitions(long long f, int n, int r)
 {
-    
-    if (n <= 0 || f < n || f > static_cast<long long>(n) * (r - 1)){
-        return 0;
-    }
-    if (n == 1){
-        return 1;
-    }
-    if (n == 2){
-        // Choosing the first weight fixes the second to f - first.
-        return std::min(r - 1, f - 1) - std::max(1, f - (r - 1)) + 1;
-    }
+    const long long maximum = static_cast<long long>(n) * (r - 1);
+    if (n <= 0 || f < n || f > maximum){return 0;}
+    if (n == 1){return 1;}
+    // Subtract one per edge. Reflecting every weight exchanges the two
+    // endpoints, so either distance from the allowed extremes gives the count.
+    const long long excess = std::min(f - n, maximum - f);
+    if (n == 2){return excess + 1;}
 
-    // We recursively compute number_partitions(f-i, n-1, r).
-    // This means the first argument can range between 1 and f.
-    // The second argument can range between 1 and n.
-    // -> At most, we have to perform f * n computations.
-    // Cache them to speed up the computation!
-    
-    // Initialize memory and start computation
-    std::vector<std::vector<boost::multiprecision::int128_t>> memory(f, std::vector<boost::multiprecision::int128_t>(n, (boost::multiprecision::int128_t) -1)); 
-    return partition_helper(f, n, r, memory);
-    
+    // Coefficient of x^excess in (1-x^(r-1))^n / (1-x)^n.
+    // The alternating terms can exceed the final count, even when it fits.
+    boost::multiprecision::cpp_int count = 0, choose_groups = 1;
+    const long long terms = std::min<long long>(n, excess / (r - 1));
+    for (long long j = 0; j <= terms; ++j){
+        const auto placements = binomial_coefficient(excess - j * (r - 1) + n - 1, n - 1);
+        if (j % 2 == 0){count += choose_groups * placements;}
+        else {count -= choose_groups * placements;}
+        choose_groups *= n - j;
+        choose_groups /= j + 1;
+    }
+    return static_cast<boost::multiprecision::int128_t>(count);
 }

@@ -195,5 +195,7 @@ int main(int argc, char* argv[]){
   assert(find_external_rational_leaf({{1,2}}, {0,1,0}) == 2);
   assert(find_an_internal_rational_vertex({{1,3},{3,2}}, {0,1,1,0}) == 3);
   assert(number_partitions(30, 20, 3) == 184756);
+  // Three units below maximal total weight can be distributed in ten ways.
+  assert(number_partitions(2999999994LL, 3, 1000000000) == 10);
   test_printing();
 }
