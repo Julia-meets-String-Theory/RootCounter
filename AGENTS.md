@@ -1,3 +1,14 @@
+# Reference counts
+
+Every reference count recorded in the repository at commit
+`ac174aea8db5bbba686fa136b6f8726f730af3a1`, before the first agent changes,
+is authoritative and immutable. Preserve every value, including exact counts,
+lower-bound counts, and totals for each original test case.
+
+If a calculation disagrees with a historical count, fix the software. Never
+regenerate, replace, delete, or bypass a historical expectation to make a test
+pass. New regression cases may supplement the historical tests.
+
 # Commit attribution
 
 For commits prepared with Codex assistance, include this Git trailer in the commit message:
