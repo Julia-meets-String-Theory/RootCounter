@@ -23,6 +23,8 @@ jobs:
         run: ./configure
       - name: Install
         run: make install
+      - name: Check small curves that match the historical executable
+        run: python3 tst/audit/replay.py ./RootCounter
       - name: Run test
         run: make simple_root_counting_test
       - name: Upload coverage to Codecov
