@@ -13,25 +13,53 @@ concurrency:
 jobs:
   BasicTests:
     runs-on: [ubuntu-latest]
+    env:
+      CXXFLAGS: -O0 --coverage -fprofile-update=atomic
     steps:
       - uses: actions/checkout@v3
       - name: Install dependencies
         run: |
           sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends libboost-all-dev
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends libboost-all-dev gcovr
       - name: Configure
         run: ./configure
       - name: Install
         run: make install
-      - name: Run test
-        run: make basic_test
+      - name: Run the fast C++ suites with coverage
+        run: make basic_test h0_test simple_root_counting_test
       - name: Check CLI and result files
         run: python3 tst/cli_test.py ./RootCounter
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+      - name: Measure production coverage
+        run: |
+          gcovr --root . --filter 'src/' --cobertura coverage.xml --txt coverage.txt --print-summary > coverage-summary.txt
+          {
+            echo '### Production line coverage'
+            echo '```text'
+            cat coverage-summary.txt coverage.txt
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save coverage report
+        uses: actions/upload-artifact@v7
         with:
-          gcov: true
-          gcov_include: tst/basic_test.cpp
-          token: ${{secrets.CODECOV_TOKEN}}
-          fail_ci_if_error: false # optional (default = false)
-          verbose: true # optional (default = false)
+          name: production-coverage
+          path: coverage.xml
+
+  Codecov:
+    needs: BasicTests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: production-coverage
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage.xml
+          disable_search: true
+          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}

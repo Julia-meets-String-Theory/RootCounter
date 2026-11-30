@@ -95,6 +95,30 @@ void test7(){
   assert(offset == expected_offset && "Removal of leafs (part 3) led to unexpected offset");
 }
 
+void test_graph_stratification(){
+  const std::vector<std::vector<int>> edges = {{1,0}, {0,1}, {0,2}, {2,1}, {3,2}};
+  std::vector<int> valence(5, 0); // Vertex 4 is isolated.
+  std::vector<std::vector<std::vector<int>>> strata;
+  additional_graph_information(edges, valence, strata);
+  assert(valence == std::vector<int>({3, 3, 3, 1, 0}));
+  // Neighbors, multiplicities to them, and their valences after removal.
+  const std::vector<std::vector<std::vector<int>>> expected = {
+    {{1, 2}, {2, 1}, {1, 2}},
+    {{2}, {1}, {1}},
+    {{3}, {1}, {0}}
+  };
+  assert(strata == expected);
+}
+
+void test_one_loop_requires_a_loop(){
+  bool lower_bound = false;
+  try {
+    h0_on_connected_rational_one_loop({0}, {}, lower_bound);
+  } catch (const std::invalid_argument &) {
+    return;
+  }
+  assert(false && "A smooth component was accepted as a one-loop circuit");
+}
 
 // ########################################
 // (2) Tests of combinatoric computations
@@ -122,6 +146,50 @@ void test10(){
   assert(number_partitions(10,3,5) == 6 && "Wrong number of partitions computed (test28)");
 }
 
+void test_partition_bounds(){
+  std::vector<std::vector<int>> partitions;
+  for (int target = 1; target <= 4; ++target){
+    comp_partitions(target, 1, {2}, {3}, partitions);
+  }
+  const std::vector<std::vector<int>> expected = {{2}, {3}};
+  assert(partitions == expected);
+  assert(number_partitions(2, 1, 3) == 1);
+  assert(number_partitions(3, 1, 3) == 0);
+}
+
+void test_elliptic_degree_distributions(){
+  using DegreeAndBound = std::pair<int, bool>;
+  auto distributions = [](int sections){
+    std::vector<std::vector<int>> degrees;
+    std::vector<bool> lower_bounds;
+    distribute_global_sections(sections, {}, {1}, {0}, {2}, degrees, lower_bounds);
+    assert(degrees.size() == lower_bounds.size());
+    std::multiset<DegreeAndBound> result;
+    for (size_t i = 0; i < degrees.size(); ++i){
+      assert(degrees[i].size() == 1);
+      result.emplace(degrees[i][0], lower_bounds[i]);
+    }
+    return result;
+  };
+  // Negative degree gives exactly zero sections. Degree zero is ambiguous.
+  assert(distributions(0) == std::multiset<DegreeAndBound>({{-1, false}, {0, true}}));
+  assert(distributions(1) == std::multiset<DegreeAndBound>({{1, false}}));
+  assert(distributions(2) == std::multiset<DegreeAndBound>({{2, false}}));
+}
+
+void test_concurrent_count_updates(){
+  std::vector<boost::multiprecision::int128_t> totals = {3, 5};
+  auto add = [&totals](int exact, int lower){
+    for (int i = 0; i < 100; ++i){
+      UpdateCountThreadSafe(totals, exact, lower);
+    }
+  };
+  std::thread first(add, 2, 1);
+  std::thread second(add, 0, 3);
+  first.join();
+  second.join();
+  assert(totals[0] == 203 && totals[1] == 405);
+}
 
 // ########################################
 // (3) Test for sums of vectors
@@ -190,6 +258,11 @@ int main(int argc, char* argv[]){
   test9();
   test10();
   test11();
+  test_graph_stratification();
+  test_one_loop_requires_a_loop();
+  test_partition_bounds();
+  test_elliptic_degree_distributions();
+  test_concurrent_count_updates();
   // Leaves and bivalent vertices can have larger indices than the number
   // of vertices still incident to edges after standardization.
   assert(find_external_rational_leaf({{1,2}}, {0,1,0}) == 2);
