@@ -1,5 +1,5 @@
 // Worker thread
-void worker(const std::vector<int> & degrees,
+void worker(const std::vector<long long> & degrees,
             const std::vector<int> & genera,
             const std::vector<std::vector<int>> & nodal_edges,
             const int & root,
@@ -12,7 +12,8 @@ void worker(const std::vector<int> & degrees,
     
     // determine number of local roots
     int number_elliptic_curves = std::count(genera.begin(), genera.end(), 1);
-    boost::multiprecision::int128_t number_local_roots = (boost::multiprecision::int128_t) std::pow(root,2*number_elliptic_curves);
+    const boost::multiprecision::int128_t roots_per_elliptic = boost::multiprecision::int128_t(root) * root;
+    const boost::multiprecision::int128_t number_local_roots = boost::multiprecision::pow(roots_per_elliptic, number_elliptic_curves);
     
     // save total number of roots found
     boost::multiprecision::int128_t total_clear = 0;
@@ -117,6 +118,7 @@ void worker(const std::vector<int> & degrees,
                     
                     // Iterate over the connected components, find out if isolated g = 1 curves prevent us from computing h0 precisely and save all unsorted setups
                     bool only_isolated_elliptic_curves_cause_trouble = true;
+                    int ambiguous_isolated_elliptics = 0;
                     std::vector<int> normalized_degrees;
                     for (int j = 0; j < degrees.size(); j++){
                         normalized_degrees.push_back((int)((degrees[j] - outfluxes[i][j])/root));
@@ -126,26 +128,16 @@ void worker(const std::vector<int> & degrees,
                     find_connected_components(nodal_edges, normalized_degrees, genera, edges_of_cc, degs_of_cc, gens_of_cc);
                     for (int j = 0; j < edges_of_cc.size(); j++){
                         bool lower_bound_for_cc;
-                        int h0_of_cc = h0_on_nodal_curve(degs_of_cc[j], edges_of_cc[j], gens_of_cc[j], lower_bound_for_cc);
+                        h0_on_nodal_curve(degs_of_cc[j], edges_of_cc[j], gens_of_cc[j], lower_bound_for_cc);
                         if (lower_bound_for_cc){
                             
-		                    // We want to know if the only issue with computing h0 are isolated g = 1 curves. It is sufficient to check if there are more than a single component.
-		                    if (degs_of_cc[j].size() > 1){
-				                only_isolated_elliptic_curves_cause_trouble = false;
-		                    }
-                            
-                            // How many rational and elliptic curves?
-                            int number_rational = 0;
-                            int number_elliptic = 0;
-                            for (int k = 0; k < gens_of_cc[j].size(); k++){
-                                if (gens_of_cc[j][k] == 0){
-                                    number_rational++;
-                                }
-                                if (gens_of_cc[j][k] == 1){
-                                    number_elliptic++;
-                                }
+                            // A single vertex can still carry nodal self-loops.
+                            if (!edges_of_cc[j].empty()){
+                                only_isolated_elliptic_curves_cause_trouble = false;
+                            } else {
+                                ++ambiguous_isolated_elliptics;
                             }
-                            
+
                             // Standardize the graph
                             std::vector<int> new_degrees, new_genera;
                             std::vector<std::vector<int>> new_edges;
@@ -174,21 +166,16 @@ void worker(const std::vector<int> & degrees,
                     
                     // If the only issue with computing h0 on this nodal curve are isolated g = 1 curves, then we can provide a more precise update on our root counters.
                     if (only_isolated_elliptic_curves_cause_trouble){
-		                boost::multiprecision::int128_t number_of_roots_on_isolated_elliptic_curves_with_precise_h0 = 1;
-		                for (int j = 0; j < normalized_degrees.size(); j++){
-				            if (genera[j] == 1 and normalized_degrees[j] != 0){
-						        number_of_roots_on_isolated_elliptic_curves_with_precise_h0 = number_of_roots_on_isolated_elliptic_curves_with_precise_h0 * (boost::multiprecision::int128_t) (root * root);
-				            }
-				            if (genera[j] == 1 and normalized_degrees[j] == 0){
-						        number_of_roots_on_isolated_elliptic_curves_with_precise_h0 = number_of_roots_on_isolated_elliptic_curves_with_precise_h0 * (boost::multiprecision::int128_t) (root * root - 1);
-				            }
-		                }
-		                total_clear += (boost::multiprecision::int128_t) currentSnapshot.mult * number_of_roots_on_isolated_elliptic_curves_with_precise_h0;
-		                total_unclear += (boost::multiprecision::int128_t) currentSnapshot.mult * (number_local_roots - number_of_roots_on_isolated_elliptic_curves_with_precise_h0);
-		            }
-		            else{
-				        total_unclear += (boost::multiprecision::int128_t) currentSnapshot.mult * number_local_roots;
-		            }
+                        boost::multiprecision::int128_t precise = 1;
+                        for (int j = 0; j < number_elliptic_curves; ++j){
+                            precise *= j < ambiguous_isolated_elliptics ? roots_per_elliptic - 1 : roots_per_elliptic;
+                        }
+                        total_clear += currentSnapshot.mult * precise;
+                        total_unclear += currentSnapshot.mult * (number_local_roots - precise);
+                    }
+                    else{
+                        total_unclear += currentSnapshot.mult * number_local_roots;
+                    }
                 }
                 else{
                     total_clear += (boost::multiprecision::int128_t) currentSnapshot.mult * number_local_roots;
@@ -209,7 +196,7 @@ void worker(const std::vector<int> & degrees,
 
 // Count number of root bundles with prescribed number of sections
 std::vector<boost::multiprecision::int128_t> root_counter(
-                                const std::vector<int> & degrees,
+                                const std::vector<long long> & degrees,
                                 const std::vector<int> & genera,
                                 const std::vector<std::vector<int>> & resolved_edges,
                                 const std::vector<std::vector<int>> & nodal_edges,
@@ -297,7 +284,7 @@ std::vector<boost::multiprecision::int128_t> root_counter(
                 
                 // determine the possible fluxes
                 if (local_degree_distributions[i][j] >= 0){
-                    int f = degrees[j] - root * local_degree_distributions[i][j];
+                    const auto f = degrees[j] - static_cast<long long>(root) * local_degree_distributions[i][j];
                     if ((edge_numbers[j] <= f) && (f <= edge_numbers[j] * (root-1)) && ((degrees[j] - f) % root == 0)){
                         std::vector<int> new_flux = currentSnapshot.flux;
                         new_flux.push_back(f);
@@ -307,18 +294,17 @@ std::vector<boost::multiprecision::int128_t> root_counter(
                     }
                 }
                 else{
-                    int min_flux = degrees[j] + 1;
-                    if (min_flux < edge_numbers[j]){
-                        min_flux = edge_numbers[j];
-                    }
-                    for (int k = min_flux; k <= edge_numbers[j]*(root-1); k++){
-                        if ((degrees[j] - k) % root == 0){
-                            std::vector<int> new_flux = currentSnapshot.flux;
-                            new_flux.push_back(k);
-                            flux_data newSnapshot;
-                            newSnapshot.flux = new_flux;
-                            snapshotStack.push(newSnapshot);
-                        }
+                    const auto min_flux = std::max<long long>(edge_numbers[j], degrees[j] + 1);
+                    const auto max_flux = edge_numbers[j] * static_cast<long long>(root - 1);
+                    // Only fluxes congruent to the degree can produce a root.
+                    const auto remainder = (degrees[j] - min_flux) % root;
+                    const auto first_flux = min_flux + (remainder < 0 ? remainder + root : remainder);
+                    for (auto k = first_flux; k <= max_flux; k += root){
+                        std::vector<int> new_flux = currentSnapshot.flux;
+                        new_flux.push_back(k);
+                        flux_data newSnapshot;
+                        newSnapshot.flux = new_flux;
+                        snapshotStack.push(newSnapshot);
                     }
                 }
                 

@@ -20,16 +20,29 @@ void compute_root_bundles(const std::vector<std::vector<int>> & edges,
         resolved_edges.erase(resolved_edges.begin()+positions_no_blowup[k]);
     }
     
+    // Each resolved self-loop contributes total weight r at its vertex.
+    // Its two branches admit r-1 complementary weight assignments.
+    std::vector<long long> adjusted_degrees(degrees.begin(), degrees.end());
+    boost::multiprecision::int128_t loop_multiplicity = 1;
+    for (const auto &edge : resolved_edges){
+        if (edge[0] == edge[1]){
+            adjusted_degrees[edge[0]] -= root;
+            loop_multiplicity *= root - 1;
+        }
+    }
+    resolved_edges.erase(std::remove_if(resolved_edges.begin(), resolved_edges.end(),
+        [](const auto &edge){ return edge[0] == edge[1]; }), resolved_edges.end());
+
     // Compute information about the graph formed from the resolved edges, i.e. the one at which we place weights
     std::vector<int> edge_numbers(degrees.size(),0);
     std::vector<std::vector<std::vector<int>>> graph_stratification;
     additional_graph_information(resolved_edges, edge_numbers, graph_stratification);
     
     // Compute number of roots
-    std::vector<boost::multiprecision::int128_t> results = root_counter(degrees, genera, resolved_edges, nodal_edges, root, graph_stratification, edge_numbers, h0_value, unsorted_setups);
+    std::vector<boost::multiprecision::int128_t> results = root_counter(adjusted_degrees, genera, resolved_edges, nodal_edges, root, graph_stratification, edge_numbers, h0_value, unsorted_setups);
     
     // Update results
-    UpdateCountThreadSafe(sums, results[0], results[1]);
+    UpdateCountThreadSafe(sums, results[0] * loop_multiplicity, results[1] * loop_multiplicity);
     
 }
 
@@ -191,7 +204,7 @@ void count_roots(const std::string input,
 
     // (3) Count root bundles
     std::chrono::steady_clock::time_point before = std::chrono::steady_clock::now();
-    int lower_bound = (int) (std::accumulate(degrees.begin(),degrees.end(),0)/root) - genus + 1;
+    const auto lower_bound = std::accumulate(degrees.begin(), degrees.end(), 0LL) / root - genus + 1;
     for (int h0_value = h0Min; h0_value <= h0Max; h0_value++){
 
         // Are we below the lower bound? -> Answer is trivial
