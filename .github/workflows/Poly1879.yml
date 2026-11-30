@@ -25,3 +25,5 @@ jobs:
         run: make install
       - name: Run test
         run: make poly1879_test
+      - name: Check full historical matrices
+        run: tst/poly1879 --full
