@@ -8,10 +8,11 @@ bool contains(const std::vector<int> & vec, const int & elem)
 
 int merge(std::vector<int> & parent, int x)
 {
-    if (parent[x] == x){
-        return x;
+    while (parent[x] != x){
+        parent[x] = parent[parent[x]];
+        x = parent[x];
     }
-    return merge(parent, parent[x]);
+    return x;
 }
 
 void find_vertices(std::vector<int>& vertices, const std::vector<std::vector<int>>& input_edges){
@@ -244,12 +245,8 @@ int find_external_rational_leaf(const std::vector<std::vector<int>> & edges,
         return -1;
     }
     
-    // Find the vertices
-    std::vector<int> vertices;
-    find_vertices(vertices, edges);
-
     // Iterate over all vertices
-    for (int i = 0; i < vertices.size(); i++){
+    for (int i = 0; i < genera.size(); i++){
         if (genera[i] == 0){
             int count_for_component_i = 0;
             for (int j = 0; j < edges.size(); j++){
@@ -413,7 +410,7 @@ int find_an_internal_rational_vertex(const std::vector<std::vector<int>> & edges
     }
     
     // Find an internal vertex or tell that there are none.
-    for (int i = 0; i < vertices.size(); i++){
+    for (int i = 0; i < genera.size(); i++){
         if (genera[i] == 0){
             int count_for_component_i = 0;
             for (int j = 0; j < edges.size(); j++){

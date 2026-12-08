@@ -107,10 +107,11 @@ boost::multiprecision::int128_t partition_helper(const int & f, const int & n, c
     // Pick values and make recursive call
     for (int i = 1; i < r; i++){
         if (1 <= f-i){
-            if (memory[f-i][n-1] = -1){
-                memory[f-i-1][n-1-1] = partition_helper(f - i, n-1, r, memory);
+            auto &subcount = memory[f-i-1][n-2];
+            if (subcount == -1){
+                subcount = partition_helper(f - i, n-1, r, memory);
             }
-            count = count + memory[f-i-1][n-1-1];
+            count += subcount;
         }
     }
     
@@ -124,6 +125,17 @@ boost::multiprecision::int128_t number_partitions(
         const int & r)
 {
     
+    if (n <= 0 || f < n || f > static_cast<long long>(n) * (r - 1)){
+        return 0;
+    }
+    if (n == 1){
+        return 1;
+    }
+    if (n == 2){
+        // Choosing the first weight fixes the second to f - first.
+        return std::min(r - 1, f - 1) - std::max(1, f - (r - 1)) + 1;
+    }
+
     // We recursively compute number_partitions(f-i, n-1, r).
     // This means the first argument can range between 1 and f.
     // The second argument can range between 1 and n.

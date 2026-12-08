@@ -190,5 +190,10 @@ int main(int argc, char* argv[]){
   test9();
   test10();
   test11();
+  // Leaves and bivalent vertices can have larger indices than the number
+  // of vertices still incident to edges after standardization.
+  assert(find_external_rational_leaf({{1,2}}, {0,1,0}) == 2);
+  assert(find_an_internal_rational_vertex({{1,3},{3,2}}, {0,1,1,0}) == 3);
+  assert(number_partitions(30, 20, 3) == 184756);
   test_printing();
 }
