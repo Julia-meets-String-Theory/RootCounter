@@ -56,6 +56,15 @@ void worker(const std::vector<int> & degrees,
                 for (int j = 0; j < n; j++){
                     int vertex_number = graph_stratification[currentSnapshot.k][0][j];
                     int number_of_attached_resolved_edges = graph_stratification[currentSnapshot.k][1][j];
+                    if (vertex_number == currentSnapshot.k){
+                        // Each self-loop contributes two branches with total weight root.
+                        const int loops = number_of_attached_resolved_edges / 2;
+                        const int loop_flux = loops * root;
+                        minima.push_back(loop_flux);
+                        maxima.push_back(loop_flux);
+                        currentSnapshot.mult *= boost::multiprecision::pow(boost::multiprecision::int128_t(root - 1), loops);
+                        continue;
+                    }
                     int remaining_resolved_edges = graph_stratification[currentSnapshot.k][2][j];
                     int min = number_of_attached_resolved_edges;
                     int f_other = currentSnapshot.flux[vertex_number];
@@ -94,6 +103,7 @@ void worker(const std::vector<int> & degrees,
                         new_flux[currentSnapshot.k] = 0;
                         for (int a = 0; a < n; a++){
                             int index = graph_stratification[currentSnapshot.k][0][a];
+                            if (index == currentSnapshot.k){continue;}
                             new_flux[index] = new_flux[index] - (root * graph_stratification[currentSnapshot.k][1][a] - flux_partitions[j][a]);
                             mult = mult * number_partitions(flux_partitions[j][a], number_of_resolved_edges[a], root);
                         }
