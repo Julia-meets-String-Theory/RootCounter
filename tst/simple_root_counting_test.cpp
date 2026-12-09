@@ -99,4 +99,9 @@ int main(int argc, char* argv[]){
 	test4(argv[0]);
 	test5(argv[0]);
   test6(argv[0]);
+  // Two cubic self-loops give four fully resolved assignments and nine across all blowups.
+  std::vector<std::vector<boost::multiprecision::int128_t>> exact, lower;
+  count_roots("1 0 0 2 0 0 0 0 2 3 2 0 0 0 2", exact, lower);
+  assert(exact[0][0] == 4 && lower[0][0] == 0);
+  assert(sum(exact) + sum(lower) == 9);
 }
